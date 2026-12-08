@@ -2169,6 +2169,24 @@ pub fn heap_first_lane() -> bool {
     }
 }
 
+/// Whether the pixel programs of `by_hash::ORDERED_VIEWS` declare their UAVs rasterizer ordered
+/// (`Shader::heap_handle`): on unless `LARP_ORDERED_VIEWS=0` (or `off`).
+///
+/// Why a switch: those programs (PS_PedTexturedCutOutTint_Zero, characters' cut-out layers such
+/// as hair) read and write three images at the pixel in the console's primitive-ordered
+/// section. Declared rasterizer ordered, the host serializes every overlapping fragment at a
+/// pixel; when the cut-out layers come close to the camera, each pixel is covered by many of
+/// them, and a report on an RX 9070 XT (both consoles) fell from 25-30 to 1-5 frames a second
+/// there. Off, the views are plain UAVs: the overlapping fragments' accesses are no longer
+/// ordered (the console's wait is already replaced, `by_hash::CODE`), which may show as
+/// flicker where the layers overlap, in exchange for the frame rate.
+pub fn ordered_views_enabled() -> bool {
+    !matches!(
+        std::env::var("LARP_ORDERED_VIEWS").ok().as_deref().map(str::trim),
+        Some("0" | "off" | "OFF" | "Off")
+    )
+}
+
 /// Whether a pixel program's `dx.op.discard; ret void` exits are made one exit
 /// (`Module::unify_pixel_discards`, as DXC's `UnifyFunctionExitNodes` leaves them).
 /// `LARP_DEFER_DISCARDS=1` turns it on, `0` or unset leaves it off.
@@ -2778,7 +2796,7 @@ impl<'a> Lower<'a> {
         if !quad_mask && early_depth(&x.native.io, &x.outputs) {
             s.flags |= flags::EARLY_DEPTH;
         }
-        s.ordered_views = super::by_hash::current_lowering().ordered_views;
+        s.ordered_views = super::by_hash::current_lowering().ordered_views && ordered_views_enabled();
         let insts = || p.blocks.iter().flat_map(|b| &b.insts);
         let writes_uavs = insts().any(|i| {
             matches!(i.fields, Fields::Image { .. } | Fields::Buffer { .. })
