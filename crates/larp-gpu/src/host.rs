@@ -2052,6 +2052,11 @@ fn create() -> windows::core::Result<Host> {
                 "shader translation: a pixel program's discard exits are made one exit (LARP_DEFER_DISCARDS)"
             );
         }
+        if !larp_shader::emit::ordered_views_enabled() {
+            tracing::info!(
+                "shader translation: the views of the characters' cut-out programs are not rasterizer ordered (LARP_ORDERED_VIEWS=0)"
+            );
+        }
         tracing::info!("host device: D3D12 device made");
         Ok(Host {
             device,
